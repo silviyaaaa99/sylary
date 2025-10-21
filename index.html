@@ -36,13 +36,18 @@
             font-weight: 600;
             transition: all 0.2s ease-in-out;
             cursor: pointer;
+            line-height: 1.5; /* Ensure consistent button height */
+        }
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
         }
         .btn-primary {
             background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
             color: white;
             box-shadow: 0 4px 6px rgba(50, 50, 93, 0.11), 0 1px 3px rgba(0, 0, 0, 0.08);
         }
-        .btn-primary:hover {
+        .btn-primary:not(:disabled):hover {
             transform: translateY(-2px);
             box-shadow: 0 7px 14px rgba(50, 50, 93, 0.1), 0 3px 6px rgba(0, 0, 0, 0.08);
         }
@@ -50,7 +55,7 @@
             background-color: #e2e8f0;
             color: #4a5568;
         }
-        .btn-secondary:hover {
+        .btn-secondary:not(:disabled):hover {
             background-color: #cbd5e0;
         }
         .input-field {
@@ -78,16 +83,41 @@
             from { opacity: 0; transform: translateY(10px); }
             to { opacity: 1; transform: translateY(0); }
         }
+        /* Spinner styles */
+        .spinner {
+            border: 4px solid rgba(255, 255, 255, 0.3);
+            border-top: 4px solid white;
+            border-radius: 50%;
+            width: 1.5rem;
+            height: 1.5rem;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
     </style>
 </head>
 <body class="antialiased text-gray-800">
 
-    <div class="container mx-auto p-4 md:p-8 max-w-2xl">
-        <!-- Notification Toast -->
-        <div id="toast" class="fixed top-5 right-5 bg-green-500 text-white py-2 px-4 rounded-lg shadow-lg opacity-0 transition-opacity duration-300">
-            Data berhasil disimpan!
+    <!-- Custom Modal/Alert (Hidden by default) -->
+    <div id="custom-modal" class="fixed inset-0 bg-gray-900 bg-opacity-50 z-50 flex items-center justify-center hidden">
+        <div id="modal-content" class="card max-w-sm w-full p-6 mx-4 transform transition-all duration-300 scale-95 opacity-0">
+            <div class="flex items-center space-x-3 mb-4">
+                <i id="modal-icon" data-feather="info" class="w-6 h-6 text-blue-500"></i>
+                <h3 id="modal-title" class="text-xl font-bold">Pesan</h3>
+            </div>
+            <p id="modal-message" class="text-gray-600 mb-6"></p>
+            <button id="modal-close-btn" class="btn btn-primary w-full">Mengerti</button>
         </div>
+    </div>
 
+    <!-- Notification Toast -->
+    <div id="toast" class="fixed top-5 right-5 bg-green-500 text-white py-2 px-4 rounded-lg shadow-lg opacity-0 transition-opacity duration-300 z-40">
+        Data berhasil disimpan!
+    </div>
+
+    <div class="container mx-auto p-4 md:p-8 max-w-2xl">
         <!-- Main Menu Page -->
         <div id="main-menu" class="page active">
             <div class="text-center mb-8">
@@ -105,7 +135,7 @@
                 </div>
             </div>
              <div class="text-center mt-4 text-xs text-gray-400">
-                <p>User ID: <span id="userIdDisplay"></span></p>
+                <p>User ID: <span id="userIdDisplay">Authenticating...</span></p>
             </div>
         </div>
 
@@ -124,8 +154,8 @@
                         <input type="date" id="tanggal" class="input-field" required>
                     </div>
                     <div>
-                        <label for="produk" class="block text-sm font-medium text-gray-700 mb-1">Nama Produk</label>
-                        <input type="text" id="produk" placeholder="Contoh: Kemeja Batik" class="input-field" required>
+                        <label for="produk" class="block text-sm font-medium text-gray-700 mb-1">Keterangan/Produk</label>
+                        <input type="text" id="produk" placeholder="Contoh: Kemeja Batik / Jasa Jahit" class="input-field" required>
                     </div>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div>
@@ -138,15 +168,42 @@
                         </div>
                     </div>
                     <div>
-                        <label for="total" class="block text-sm font-medium text-gray-700 mb-1">Pendapatan (Rp)</label>
-                        <input type="text" id="total" class="input-field bg-gray-200" readonly>
+                        <label for="total" class="flex items-center text-sm font-medium text-gray-700 mb-1">
+                            <i data-feather="zap" class="w-4 h-4 mr-1 text-yellow-600"></i>
+                            Subtotal Pendapatan (Otomatis)
+                        </label>
+                        <input type="text" id="total" class="input-field bg-gray-200 font-bold" readonly>
                     </div>
                     <div class="pt-4">
-                        <button type="submit" class="btn btn-primary w-full">
-                            <i data-feather="save" class="mr-2"></i> Simpan
+                        <button type="submit" id="save-salary-btn" class="btn btn-primary w-full">
+                            <i data-feather="save" class="mr-2" id="save-icon"></i> 
+                            <span id="save-text">Simpan Entri</span>
                         </button>
+                        <p class="text-xs text-center text-gray-500 mt-2">
+                            *Untuk entri produk lain, silakan isi formulir ini kembali setelah menyimpan.
+                        </p>
                     </div>
                 </form>
+
+                <!-- NEW SECTION: Today's Entries -->
+                <div class="pt-8 mt-6 border-t border-gray-200">
+                    <h3 class="text-xl font-semibold mb-4 flex items-center">
+                        <i data-feather="calendar" class="w-5 h-5 mr-2 text-indigo-500"></i>
+                        Entri Hari Ini (<span id="today-date-display" class="text-base font-normal">Memuat...</span>)
+                    </h3>
+                    <div id="today-entries-container">
+                        <p id="today-loading" class="text-center text-gray-500 py-4">Memuat entri...</p>
+                        <div id="today-entries-list" class="space-y-3">
+                            <!-- List items will be injected here -->
+                        </div>
+                    </div>
+                    <div id="today-total-display" class="card p-4 bg-indigo-50 mt-4 hidden">
+                        <div class="flex justify-between items-center text-indigo-800">
+                            <span class="font-medium">Total Harian Saat Ini:</span>
+                            <span id="today-grand-total" class="font-bold text-xl"></span>
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -169,7 +226,10 @@
                         <input type="date" id="end-date" class="input-field">
                     </div>
                 </div>
-                <button id="fetch-salary" class="btn btn-primary w-full mt-6">Tampilkan Data</button>
+                <button id="fetch-salary" class="btn btn-primary w-full mt-6">
+                    <span id="fetch-text">Tampilkan Data</span>
+                    <div id="fetch-spinner" class="spinner hidden ml-2"></div>
+                </button>
             </div>
 
             <div id="salary-results" class="space-y-4">
@@ -206,24 +266,92 @@
 
         let userId = null;
         let salaryCollectionRef;
+        let isAuthReady = false;
+
+        // --- UTILITY FUNCTIONS ---
+        const formatCurrency = (amount) => {
+            return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(amount);
+        }
+        const formatDate = (dateString) => {
+            if (!dateString) return 'Tanggal tidak valid';
+            const options = { year: 'numeric', month: 'long', day: 'numeric' };
+            // Ensure the date object is created correctly (T00:00:00 is important for consistency)
+            return new Date(dateString + 'T00:00:00').toLocaleDateString('id-ID', options);
+        };
 
         // --- AUTHENTICATION ---
         onAuthStateChanged(auth, user => {
+            isAuthReady = true;
             if (user) {
                 userId = user.uid;
                 document.getElementById('userIdDisplay').textContent = userId;
+                // Private data path for the authenticated user
                 salaryCollectionRef = collection(db, `artifacts/${appId}/users/${userId}/gaji`);
+                fetchTodayEntries(); // Initial fetch after auth
+            } else {
+                document.getElementById('userIdDisplay').textContent = 'Error during auth';
             }
         });
 
         const authenticate = async () => {
              if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-                await signInWithCustomToken(auth, __initial_auth_token);
-            } else {
-                await signInAnonymously(auth);
-            }
+                 await signInWithCustomToken(auth, __initial_auth_token);
+             } else {
+                 await signInAnonymously(auth);
+             }
         };
 
+
+        // --- CUSTOM MODAL IMPLEMENTATION (Replaces alert()) ---
+        const modalEl = document.getElementById('custom-modal');
+        const modalTitleEl = document.getElementById('modal-title');
+        const modalMessageEl = document.getElementById('modal-message');
+        const modalIconEl = document.getElementById('modal-icon');
+        const modalContentEl = document.getElementById('modal-content');
+        const modalCloseBtn = document.getElementById('modal-close-btn');
+
+        const showModal = (title, message, type = 'info') => {
+            modalTitleEl.textContent = title;
+            modalMessageEl.textContent = message;
+            
+            // Set icon and color based on type
+            let iconName = 'info';
+            let iconColor = 'text-blue-500';
+
+            if (type === 'error') {
+                iconName = 'x-circle';
+                iconColor = 'text-red-500';
+            } else if (type === 'warning') {
+                iconName = 'alert-triangle';
+                iconColor = 'text-yellow-500';
+            }
+            
+            modalIconEl.setAttribute('data-feather', iconName);
+            modalIconEl.className = `w-6 h-6 ${iconColor}`;
+            feather.replace(); // Re-render icon
+
+            // Show modal with animation
+            modalEl.classList.remove('hidden');
+            setTimeout(() => {
+                modalContentEl.classList.remove('scale-95', 'opacity-0');
+                modalContentEl.classList.add('scale-100', 'opacity-100');
+            }, 10);
+        };
+
+        const closeModal = () => {
+            modalContentEl.classList.remove('scale-100', 'opacity-100');
+            modalContentEl.classList.add('scale-95', 'opacity-0');
+            setTimeout(() => {
+                modalEl.classList.add('hidden');
+            }, 300);
+        }
+
+        modalCloseBtn.addEventListener('click', closeModal);
+        modalEl.addEventListener('click', (e) => {
+            if (e.target.id === 'custom-modal') {
+                closeModal();
+            }
+        });
 
         // --- UI & NAVIGATION ---
         const pages = document.querySelectorAll('.page');
@@ -239,15 +367,122 @@
             btn.addEventListener('click', () => showPage('main-menu'));
         });
         
+        // --- LOADING STATE HELPERS ---
+        const saveBtn = document.getElementById('save-salary-btn');
+        const saveTextEl = document.getElementById('save-text');
+        const saveIconEl = document.getElementById('save-icon');
+
+        const setLoading = (button, textElement, iconElement, isLoading, defaultText, defaultIcon) => {
+            button.disabled = isLoading;
+            if (isLoading) {
+                textElement.textContent = 'Loading...';
+                if (iconElement) {
+                    iconElement.classList.add('hidden');
+                    // Add a spinner element next to the text
+                    let spinner = button.querySelector('.spinner');
+                    if (!spinner) {
+                        spinner = document.createElement('div');
+                        spinner.className = 'spinner ml-2';
+                        button.appendChild(spinner);
+                    }
+                    spinner.classList.remove('hidden');
+                }
+            } else {
+                textElement.textContent = defaultText;
+                if (iconElement) {
+                    iconElement.classList.remove('hidden');
+                    button.querySelector('.spinner')?.classList.add('hidden');
+                }
+            }
+        };
+
         // --- NOTIFICATION ---
         const showToast = (message) => {
             const toast = document.getElementById('toast');
             toast.textContent = message;
             toast.classList.remove('opacity-0');
+            toast.classList.add('bg-green-500');
             setTimeout(() => {
                 toast.classList.add('opacity-0');
             }, 3000);
         };
+        
+        // --- INPUT SALARY PAGE: TODAY ENTRIES LOGIC ---
+        const todayEntriesContainer = document.getElementById('today-entries-list');
+        const todayLoadingEl = document.getElementById('today-loading');
+        const todayDateDisplayEl = document.getElementById('today-date-display');
+        const todayTotalDisplayEl = document.getElementById('today-total-display');
+        const todayGrandTotalEl = document.getElementById('today-grand-total');
+
+        const fetchTodayEntries = async () => {
+            if (!isAuthReady || !userId) return;
+
+            todayEntriesContainer.innerHTML = '';
+            todayLoadingEl.classList.remove('hidden');
+            todayTotalDisplayEl.classList.add('hidden');
+
+            const todayDate = document.getElementById('tanggal').value; // Get the currently selected date
+            todayDateDisplayEl.textContent = formatDate(todayDate);
+
+            if (!todayDate) {
+                 todayLoadingEl.textContent = 'Pilih tanggal untuk melihat entri.';
+                 return;
+            }
+
+            try {
+                // Query Firestore for data matching today's date
+                const q = query(salaryCollectionRef, where("tanggal", "==", todayDate));
+                const querySnapshot = await getDocs(q);
+                let todaySalaries = [];
+                let grandTotal = 0;
+
+                querySnapshot.forEach((doc) => {
+                    const data = doc.data();
+                    todaySalaries.push(data);
+                    grandTotal += data.total;
+                });
+                
+                // Sort by creation time (newest first)
+                todaySalaries.sort((a, b) => {
+                    if (a.createdAt && b.createdAt) {
+                        return b.createdAt.toDate() - a.createdAt.toDate();
+                    }
+                    // Fallback sorting if createdAt is missing, sorting by date string
+                    return new Date(b.tanggal) - new Date(a.tanggal);
+                });
+
+                todayLoadingEl.classList.add('hidden');
+
+                if (todaySalaries.length === 0) {
+                    todayEntriesContainer.innerHTML = '<p class="text-center text-gray-400 py-4 text-sm italic">Belum ada entri untuk tanggal ini. Mulai input produk pertama Anda!</p>';
+                } else {
+                    todaySalaries.forEach(data => {
+                        const card = `
+                            <div class="bg-white p-3 rounded-lg border border-indigo-100 flex justify-between items-center text-sm shadow-sm">
+                                <div>
+                                    <p class="font-medium">${data.produk}</p>
+                                    <p class="text-xs text-gray-500">${data.jumlah} pcs x ${formatCurrency(data.harga)}</p>
+                                </div>
+                                <div class="text-right">
+                                    <p class="font-bold text-indigo-600">${formatCurrency(data.total)}</p>
+                                </div>
+                            </div>
+                        `;
+                        todayEntriesContainer.insertAdjacentHTML('beforeend', card);
+                    });
+                    
+                    todayGrandTotalEl.textContent = formatCurrency(grandTotal);
+                    todayTotalDisplayEl.classList.remove('hidden');
+                }
+            } catch (error) {
+                console.error("Error fetching today's documents: ", error);
+                todayLoadingEl.textContent = 'Gagal memuat entri harian. (Cek konsol)';
+            }
+            feather.replace(); // Re-render feather icons
+        };
+        
+        document.getElementById('tanggal').addEventListener('change', fetchTodayEntries);
+
 
         // --- FORM LOGIC (INPUT SALARY) ---
         const salaryForm = document.getElementById('salary-form');
@@ -259,7 +494,8 @@
             const harga = parseFloat(hargaInput.value) || 0;
             const jumlah = parseInt(jumlahInput.value) || 0;
             const total = harga * jumlah;
-            totalInput.value = new Intl.NumberFormat('id-ID').format(total);
+            // Display formatted total (Rp 150.000)
+            totalInput.value = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(total);
         };
 
         hargaInput.addEventListener('input', calculateTotal);
@@ -271,49 +507,59 @@
 
         salaryForm.addEventListener('submit', async (e) => {
             e.preventDefault();
-            if (!userId) {
-                alert("Harap tunggu, sedang mengautentikasi pengguna...");
+            
+            if (!isAuthReady || !userId) {
+                showModal('Autentikasi', 'Harap tunggu sebentar, sedang menyiapkan koneksi database.', 'warning');
                 return;
             }
+
+            setLoading(saveBtn, saveTextEl, saveIconEl, true, 'Simpan', 'save');
             
+            // Calculate the raw total value to be stored in Firestore
+            const rawTotal = (parseFloat(hargaInput.value) || 0) * (parseInt(jumlahInput.value) || 0);
+
             const salaryData = {
                 tanggal: document.getElementById('tanggal').value,
                 produk: document.getElementById('produk').value,
                 harga: parseFloat(hargaInput.value),
                 jumlah: parseInt(jumlahInput.value),
-                total: (parseFloat(hargaInput.value) || 0) * (parseInt(jumlahInput.value) || 0),
+                total: rawTotal,
                 createdAt: Timestamp.now()
             };
 
             try {
                 await addDoc(salaryCollectionRef, salaryData);
-                showToast('Data berhasil disimpan!');
-                salaryForm.reset();
-                document.getElementById('tanggal').valueAsDate = new Date();
-                calculateTotal();
-                setTimeout(() => showPage('main-menu'), 500);
+                showToast('Entri berhasil disimpan!');
+                
+                // Refresh today's entries display immediately
+                fetchTodayEntries();
+
+                // Reset form but keep the date for easy repeated entries on the same day
+                document.getElementById('produk').value = '';
+                hargaInput.value = '';
+                jumlahInput.value = '';
+                calculateTotal(); // Reset total display
+                
+                // Keep user on the input page to enter the next product
             } catch (error) {
                 console.error("Error adding document: ", error);
-                alert("Gagal menyimpan data. Silakan coba lagi.");
+                showModal('Gagal Menyimpan', 'Terjadi kesalahan saat menyimpan data ke database. Silakan coba lagi.', 'error');
+            } finally {
+                setLoading(saveBtn, saveTextEl, saveIconEl, false, 'Simpan Entri', 'save');
             }
         });
 
         // --- DATA FETCHING & DISPLAY (VIEW SALARY) ---
         const fetchBtn = document.getElementById('fetch-salary');
+        const fetchTextEl = document.getElementById('fetch-text');
         const salaryListContainer = document.getElementById('salary-list');
         const totalDisplay = document.getElementById('total-display');
         const totalAmountEl = document.getElementById('total-salary-amount');
         const noDataEl = document.getElementById('no-data');
         
-        const formatCurrency = (amount) => `Rp ${new Intl.NumberFormat('id-ID').format(amount)}`;
-        const formatDate = (dateString) => {
-            const options = { year: 'numeric', month: 'long', day: 'numeric' };
-            return new Date(dateString).toLocaleDateString('id-ID', options);
-        };
-
         fetchBtn.addEventListener('click', async () => {
-            if (!userId) {
-                alert("Harap tunggu, sedang mengautentikasi pengguna...");
+            if (!isAuthReady || !userId) {
+                showModal('Autentikasi', 'Harap tunggu sebentar, sedang menyiapkan koneksi database.', 'warning');
                 return;
             }
             
@@ -321,16 +567,20 @@
             const endDate = document.getElementById('end-date').value;
 
             if (!startDate || !endDate) {
-                alert("Silakan pilih rentang tanggal terlebih dahulu.");
+                showModal('Peringatan', 'Silakan pilih rentang tanggal (Dari Tanggal dan Sampai Tanggal) terlebih dahulu.', 'warning');
                 return;
             }
             
+            setLoading(fetchBtn, fetchTextEl, null, true, 'Tampilkan Data', null);
+
             // Clear previous results
             salaryListContainer.innerHTML = '';
             totalDisplay.classList.add('hidden');
             noDataEl.classList.add('hidden');
 
             try {
+                // IMPORTANT: Firestore queries on a single field using range operators (>= and <=)
+                // for the same field (`tanggal`) work fine. We sort in memory as orderBy() requires indexes.
                 const q = query(salaryCollectionRef, 
                     where("tanggal", ">=", startDate),
                     where("tanggal", "<=", endDate)
@@ -342,7 +592,7 @@
                     salaries.push(doc.data());
                 });
 
-                // Sort data by date descending
+                // Sort data by date descending (latest first)
                 salaries.sort((a, b) => new Date(b.tanggal) - new Date(a.tanggal));
                 
                 if (salaries.length === 0) {
@@ -371,7 +621,9 @@
                 }
             } catch (error) {
                 console.error("Error fetching documents: ", error);
-                alert("Gagal mengambil data. Silakan coba lagi.");
+                showModal('Gagal Mengambil Data', 'Terjadi kesalahan saat mengambil data dari database. Silakan coba lagi.', 'error');
+            } finally {
+                setLoading(fetchBtn, fetchTextEl, null, false, 'Tampilkan Data', null);
             }
         });
 
@@ -381,14 +633,25 @@
             feather.replace();
             await authenticate();
             
-            // Set default dates for view salary page
+            // Set default dates for view salary page (Current month)
             const today = new Date();
             const firstDayOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
-            document.getElementById('end-date').valueAsDate = today;
-            document.getElementById('start-date').valueAsDate = firstDayOfMonth;
+            
+            // Format dates to YYYY-MM-DD for input[type="date"]
+            const formatInputDate = (date) => date.toISOString().split('T')[0];
+
+            // Set input date defaults
+            const todayDateString = formatInputDate(today);
+            document.getElementById('tanggal').value = todayDateString;
+            document.getElementById('end-date').value = todayDateString;
+            document.getElementById('start-date').value = formatInputDate(firstDayOfMonth);
+            
+            // Initial calculation display
+            calculateTotal();
+            
+            // NOTE: fetchTodayEntries is called after successful authentication inside onAuthStateChanged
         });
 
     </script>
 </body>
 </html>
-
